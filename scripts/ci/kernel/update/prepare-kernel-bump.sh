@@ -179,7 +179,7 @@ git -c core.hooksPath=/dev/null commit -qm "feat(kernel): update kernel and head
 render
 git diff --exit-code
 matrix="$(run_in_container localhost/azldev-runner python3 \
-  .github/workflows/containers/kernel-build-matrix.py "$BUILD_FULL_KERNEL")"
+  scripts/ci/kernel/update/kernel-build-matrix.py)"
 [[ "$matrix" == "$BASELINE_MATRIX" ]] || {
   echo 'Kernel build matrix changed since the baseline; maintainer review required.' >&2
   exit 1

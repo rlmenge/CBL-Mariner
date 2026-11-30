@@ -1,4 +1,3 @@
-# ruff: noqa: INP001
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
 """Propose bounded repairs for native Kconfig failures reported by RPM %prep."""

@@ -1,4 +1,3 @@
-# ruff: noqa: INP001
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
 """Regression tests for Kconfig diagnostics in hosted RPM build logs."""

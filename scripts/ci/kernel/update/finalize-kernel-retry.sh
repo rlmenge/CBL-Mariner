@@ -11,7 +11,6 @@ for arch in x86_64 aarch64; do
     echo "No verified kernel-headers RPM result for $arch; refusing draft." >&2
     exit 1
   fi
-  [[ "$BUILD_FULL_KERNEL" == true ]] || continue
   evidence="$scratch/kernel-result-$GITHUB_RUN_ATTEMPT-kernel-$arch"
   if [[ ! -f "$evidence/status" ]]; then
     echo "No publishable kernel RPM result for $arch; refusing draft." >&2
@@ -39,17 +38,13 @@ done
     echo '**Blocked: kernel RPM build failed after a Kconfig retry. Do not merge.**'
   fi
   printf '%s\n' '- kernel-headers RPM verified on x86_64 and arm64 (aarch64).'
-  if [[ "$BUILD_FULL_KERNEL" == true ]]; then
-    for arch in x86_64 aarch64; do
-      if [[ "${statuses[$arch]}" == passed ]]; then
-        printf -- '- kernel RPM verified on %s.\n' "$arch"
-      else
-        printf -- '- kernel RPM build failed on %s after one Kconfig retry.\n' "$arch"
-      fi
-    done
-  else
-    printf '%s\n' '- Full kernel RPM build was not requested.'
-  fi
+  for arch in x86_64 aarch64; do
+    if [[ "${statuses[$arch]}" == passed ]]; then
+      printf -- '- kernel RPM verified on %s.\n' "$arch"
+    else
+      printf -- '- kernel RPM build failed on %s after one Kconfig retry.\n' "$arch"
+    fi
+  done
   printf '%s\n' '- Boot tests were not run.'
 } >> "$scratch/kernel-status"
 if (( ${#proposed[@]} == 0 )); then
@@ -68,7 +63,7 @@ containers=.github/workflows/containers
 docker build --build-arg "UID=$(id -u)" \
   --build-arg "AZLDEV_VERSION=$(cat .azldev-version)" \
   -t localhost/azldev-runner -f "$containers/azldev-runner.Dockerfile" "$containers"
-bash "$containers/refresh-kernel-retry.sh" "${proposed[@]}"
+bash scripts/ci/kernel/update/refresh-kernel-retry.sh "${proposed[@]}"
 (
   cd scripts/ci/kernel/kernel-config-checker
   python3 -m pip install --requirement=requirements.txt

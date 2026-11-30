@@ -10,6 +10,7 @@ PR Control Tower check
 
 | Script | Purpose |
 | ------ | ------- |
+| `build-component.sh <component-name> <azurelinux-checkout>` | Builds one named component with `azldev` in the supplied checkout. The caller selects the runner, tool version, and timeout. The kernel update workflow uses this for both the initial build and the retry. |
 | `compute_render_set.py` | Computes the union of (azldev-flagged components) and (components with hand-edited rendered specs), then drops deleted entries. |
 | `compute_change_set.sh` | Runs `azldev component changed --from <base> --to <head>` inline, unions the result with `compute_render_set.py`, and writes the three change-set artifacts without enforcing publishing policy. |
 | `check_base_promotions.py` | Requires every newly listed Base component to have `changeType` of `added` or `changed` in the same range's `changed-components.json`. |
@@ -67,10 +68,11 @@ python3 -m pytest scripts/ci/components/tests \
 - **Pipeline-agnostic.** No ADO `##[group]` markers, no GH `::group::`
   markers — callers add their own. No artifact-publish trap — callers
   upload the output dir as they see fit.
-- **azldev as root.** All `azldev` invocations use an inline
+- **azldev as root.** Helpers used by ADO use an inline
   `AZLDEV_ALLOW_ROOT=1` prefix per
   [`ado-pipeline.instructions.md`](../../../.github/instructions/ado-pipeline.instructions.md).
-  Callers do **not** set this at step scope.
+  Callers do **not** set this at step scope. `build-component.sh` does
+  not opt into root execution; the kernel workflow uses its non-root runner.
 - **Single source of truth.** Every consumer should call these scripts
   rather than re-implementing the change-set computation. A regression
   here breaks every gate simultaneously, so changes need extra care.
