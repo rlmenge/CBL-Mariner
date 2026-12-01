@@ -27,6 +27,7 @@
 #
 
 %if 0%{azl}
+%global __requires_exclude ^kernel[(]
 %global target_azl_build_kernel_version %azl_kernel_version
 %global target_kernel_release %azl_kernel_release
 %global target_mlnx_ofa_kernel_version %azl_mlnx_ofa_kernel_version
@@ -67,7 +68,7 @@
 Summary:	 srp driver
 Name:		 srp
 Version:	 26.01
-Release:	 1%{release_suffix}%{?dist}
+Release:	 2%{release_suffix}%{?dist}
 License:	 GPLv2
 Url:		 http://www.mellanox.com
 Group:		 System Environment/Base
@@ -83,6 +84,9 @@ ExclusiveArch:   x86_64
 BuildRequires:  gcc
 BuildRequires:  make
 BuildRequires:  kernel-devel = %{target_kernel_version_full}
+%if 0%{?azl}
+BuildRequires:  kernel-rpm-macros >= 205-26
+%endif
 BuildRequires:  kernel-headers = %{target_kernel_version_full}
 BuildRequires:  binutils
 BuildRequires:  systemd
@@ -259,6 +263,9 @@ fi
 %endif
 
 %changelog
+* Tue Dec 01 2026 Rachel Menge <rachelmenge@microsoft.com> - 26.01-2
+- Use the corrected symbol generator and filter exact-kernel symbol requirements.
+
 * Mon May 11 2026 Azure Linux Team - 26.01-1
 - Upgrade to DOCA 3.3.0 (OFED 26.01-1.0.0.0)
 

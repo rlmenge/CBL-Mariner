@@ -27,6 +27,7 @@
 #
 
 %global debug_package %{nil}
+%global __requires_exclude ^kernel[(]
 # The default %%__os_install_post macro ends up stripping the signatures off of the kernel module.
 %define __os_install_post %{__os_install_post_leave_signatures} %{nil}
 
@@ -46,7 +47,7 @@
 Summary:	 Infiniband HCA Driver
 Name:		 %{_name}-signed
 Version:	 26.01
-Release:	 2%{release_suffix}%{?dist}
+Release:	 3%{release_suffix}%{?dist}
 License:	 GPLv2
 Url:		 http://www.mellanox.com/
 Group:		 System Environment/Base
@@ -111,6 +112,8 @@ Source48:       rds_rdma.ko
 
 Vendor:          Microsoft Corporation
 Distribution:    Azure Linux
+BuildRequires:   kernel-hwe-devel = %{target_kernel_version_full}
+BuildRequires:   kernel-rpm-macros >= 205-26
 
 
 %description 
@@ -235,6 +238,9 @@ fi
 %license %{_datadir}/licenses/%{_name}/copyright
 
 %changelog
+* Tue Dec 01 2026 Rachel Menge <rachelmenge@microsoft.com> - 26.01-3
+- Match unsigned symbol capabilities and require the target kernel symbol table.
+
 * Fri Jun 27 2026 Jon Slobodzian <joslobo@microsoft.com> - 26.01-2_6.18.31.1.1
 - Drop fwctl.ko: it is no longer produced by the HWE OFED build
   after the upgrade to DOCA 3.3.0 / kernel-hwe 6.18 (PR #17447). The

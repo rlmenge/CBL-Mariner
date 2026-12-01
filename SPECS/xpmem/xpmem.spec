@@ -37,7 +37,7 @@
 
 %define need_firmware_dir 0%{?euleros} > 0
 
-%define __requires_exclude ^kernel\\(.*\\)$
+%define __requires_exclude ^kernel[(]
 
 %if "%_vendor" == "openEuler"
 %global __find_requires %{nil}
@@ -46,7 +46,7 @@
 Summary:	 Cross-partition memory
 Name:		 xpmem
 Version:	 2601.0.9
-Release:	 1%{release_suffix}%{?dist}
+Release:	 2%{release_suffix}%{?dist}
 License:	 GPLv2 and LGPLv2.1
 Group:		 System Environment/Libraries
 Vendor:          Microsoft Corporation
@@ -85,6 +85,9 @@ Requires: (xpmem-kmp if kernel)
 BuildRequires:  gcc
 BuildRequires:  make
 BuildRequires:  kernel-devel = %{target_kernel_version_full}
+%if 0%{?azl}
+BuildRequires:  kernel-rpm-macros >= 205-26
+%endif
 BuildRequires:  kernel-headers = %{target_kernel_version_full}
 BuildRequires:  binutils
 BuildRequires:  systemd
@@ -290,6 +293,10 @@ fi
 %endif
 
 %changelog
+* Tue Dec 01 2026 Rachel Menge <rachelmenge@microsoft.com> - 2601.0.9-2
+- Require the corrected kernel symbol dependency generator.
+- Exclude versioned kernel symbol requirements while preserving exact kernel dependencies.
+
 * Mon May 11 2026 Azure Linux Team - 2601.0.9-1
 - Upgrade to DOCA 3.3.0 (OFED 26.01-1.0.0.0)
 

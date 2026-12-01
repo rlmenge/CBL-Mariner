@@ -1,6 +1,7 @@
 %{!?KMP: %global KMP 0}
 
 %global debug_package %{nil}
+%define __requires_exclude ^kernel[(]
 # The default %%__os_install_post macro ends up stripping the signatures off of the kernel module.
 %define __os_install_post %{__os_install_post_leave_signatures} %{nil}
 
@@ -23,12 +24,14 @@
 Summary:	 Cross-partition memory
 Name:		 %{_name}-signed
 Version:	 2601.0.9
-Release:	 1%{release_suffix}%{?dist}
+Release:	 2%{release_suffix}%{?dist}
 License:	 GPLv2 and LGPLv2.1
 Group:		 System Environment/Libraries
 Vendor:          Microsoft Corporation
 Distribution:    Azure Linux
 BuildRequires:	 automake autoconf
+BuildRequires:   kernel-hwe-devel = %{target_kernel_version_full}
+BuildRequires:   kernel-rpm-macros >= 205-26
 URL:		 https://github.com/openucx/xpmem
 
 #
@@ -95,6 +98,11 @@ if [ $1 = 0 ]; then  # 1 : Erase, not upgrade
 fi
 
 %changelog
+* Tue Dec 01 2026 Rachel Menge <rachelmenge@microsoft.com> - 2601.0.9-2
+- Require the corrected kernel symbol dependency generator.
+- Match the unsigned xpmem HWE release and kernel symbol dependency filter.
+- Require the target kernel symbol table during dependency generation.
+
 * Wed May 13 2026 Azure Linux Team <azurelinux-team@microsoft.com> - 2601.0.9-1_6.18.31.1.1
 - Bump to match upgrade to DOCA 3.3.0 (xpmem 2601.0.9).
 

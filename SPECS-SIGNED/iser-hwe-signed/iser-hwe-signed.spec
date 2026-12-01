@@ -27,6 +27,7 @@
 #
 
 %global debug_package %{nil}
+%global __requires_exclude ^kernel[(]
 # The default %%__os_install_post macro ends up stripping the signatures off of the kernel module.
 %define __os_install_post %{__os_install_post_leave_signatures} %{nil}
 
@@ -46,7 +47,7 @@
 Summary:	 %{_name} Driver
 Name:		 %{_name}-signed
 Version:	 26.01
-Release:	 1%{release_suffix}%{?dist}
+Release:	 2%{release_suffix}%{?dist}
 License:	 GPLv2
 Url:		 http://www.mellanox.com
 Group:		 System Environment/Base
@@ -63,6 +64,8 @@ Source1:         ib_iser.ko
 
 Vendor:          Microsoft Corporation
 Distribution:    Azure Linux
+BuildRequires:   kernel-hwe-devel = %{target_kernel_version_full}
+BuildRequires:   kernel-rpm-macros >= 205-26
 
 %description
 iser signed kernel modules
@@ -113,6 +116,9 @@ fi # 1 : closed
 %config(noreplace) %{_sysconfdir}/depmod.d/zz02-iser-*.conf
 
 %changelog
+* Tue Dec 01 2026 Rachel Menge <rachelmenge@microsoft.com> - 26.01-2
+- Match unsigned dependency generation and require the target kernel symbol table.
+
 * Wed May 13 2026 Azure Linux Team <azurelinux-team@microsoft.com> - 26.01-1_6.18.31.1.1
 - Bump to match upgrade to DOCA 3.3.0 (OFED 26.01).
 

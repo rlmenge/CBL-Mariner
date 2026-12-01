@@ -37,7 +37,7 @@
 
 %define need_firmware_dir 0%{?euleros} > 0
 
-%define __requires_exclude ^kernel\\(.*\\)$
+%define __requires_exclude ^kernel[(]
 
 %if "%_vendor" == "openEuler"
 %global __find_requires %{nil}
@@ -46,7 +46,7 @@
 Summary:	 Cross-partition memory
 Name:		 xpmem-hwe
 Version:	 2601.0.9
-Release:	 1%{release_suffix}%{?dist}
+Release:	 2%{release_suffix}%{?dist}
 License:	 GPLv2 and LGPLv2.1
 Group:		 System Environment/Libraries
 Vendor:          Microsoft Corporation
@@ -77,6 +77,9 @@ Source0:         %{_distro_sources_url}/xpmem-%{version}.tar.gz
 BuildRequires:  gcc
 BuildRequires:  make
 BuildRequires:  kernel-hwe-devel = %{target_kernel_version_full}
+%if 0%{?azl}
+BuildRequires:  kernel-rpm-macros >= 205-26
+%endif
 BuildRequires:  binutils
 BuildRequires:  systemd
 BuildRequires:  kmod
@@ -213,6 +216,10 @@ fi
 %endif
 
 %changelog
+* Tue Dec 01 2026 Rachel Menge <rachelmenge@microsoft.com> - 2601.0.9-2
+- Require the corrected kernel symbol dependency generator.
+- Exclude versioned kernel symbol requirements while preserving exact HWE kernel dependencies.
+
 * Mon May 11 2026 Azure Linux Team - 2601.0.9-1_6.18.31.1.1
 - Upgrade to DOCA 3.3.0 (OFED 26.01-1.0.0.0)
 

@@ -29,24 +29,28 @@
 %global extended_release 0.g99bc4ab
 %global BF_VERSION 3.9.0
 
-# take kernel version or default to uname -r
-%global KVERSION %(/bin/rpm -q --queryformat '%{RPMTAG_VERSION}-%{RPMTAG_RELEASE}' $(/bin/rpm -q --whatprovides kernel-headers))
-%global K_SRC %{_libdir}/modules/%{KVERSION}/build
+%global target_kernel_version_full %{azl_kernel_version}-%{azl_kernel_release}%{?dist}
+%global release_suffix _%{azl_kernel_version}.%{azl_kernel_release}
+%global KVERSION %{target_kernel_version_full}
+%global K_SRC /lib/modules/%{KVERSION}/build
+%global __requires_exclude ^kernel[(]
 %global moddestdir %{buildroot}%{_libdir}/modules/%{KVERSION}/kernel/
 
 Summary:        mlx-bootctl Driver
 Name:           mlx-bootctl
 # Update extended_release with version updates
 Version:        1.5
-Release:        1%{?dist}
+Release:        2%{release_suffix}%{?dist}
 License:        GPLv2 or BSD or CPL
 Vendor:         Microsoft Corporation
 Distribution:   Azure Linux
 Group:          System Environment/Base
 URL:            https://www.mellanox.com/
 Source:         https://linux.mellanox.com/public/repo/bluefield/%{BF_VERSION}/extras/SOURCES/%{name}-%{version}.tar.gz
-BuildRequires:  kernel-devel
+BuildRequires:  kernel-devel = %{target_kernel_version_full}
+BuildRequires:  kernel-rpm-macros >= 205-26
 BuildRequires:  kmod
+Requires:       kernel = %{target_kernel_version_full}
 
 %description
 %{name} kernel modules release %extended_release
@@ -126,6 +130,10 @@ fi # 1 : closed
 %{_sysconfdir}/depmod.d/zz02-%{name}.conf
 
 %changelog
+* Tue Dec 01 2026 Rachel Menge <rachelmenge@microsoft.com> - 1.5-2
+- Pin the module to the build-system target kernel instead of querying installed headers.
+- Use the corrected symbol generator and filter exact-kernel symbol requirements.
+
 * Fri Jul 22 2022 Rachel Menge <rachelmenge@microsoft.com> - 1.5-1
 - Initial CBL-Mariner import from NVIDIA (license: GPLv2).
 - Lint spec to conform to Mariner
