@@ -11,10 +11,42 @@ PR Control Tower check
 | Script | Purpose |
 | ------ | ------- |
 | `build-component.sh <component-name> <azurelinux-checkout>` | Builds one named component with `azldev` in the supplied checkout. The caller selects the runner, tool version, and timeout. The kernel update workflow uses this for both the initial build and the retry. |
+| `prepare_local_update.py` | Prepares a patch and build matrix for a local spec that opts in via a package-owned recipe. |
 | `compute_render_set.py` | Computes the union of (azldev-flagged components) and (components with hand-edited rendered specs), then drops deleted entries. |
 | `compute_change_set.sh` | Runs `azldev component changed --from <base> --to <head>` inline, unions the result with `compute_render_set.py`, and writes the three change-set artifacts without enforcing publishing policy. |
 | `check_base_promotions.py` | Requires every newly listed Base component to have `changeType` of `added` or `changed` in the same range's `changed-components.json`. |
 | `prepare_base_promotion_merge.sh` | Creates and checks out a temporary merge of the captured target and PR head for the Base promotion comparison; conflicts fail the gate. |
+
+## Local-spec update recipes
+
+Dispatch [the fork workflow](../../../.github/workflows/code-improvement.md) with
+`component=<name>`. For `kernel`, the existing paired kernel and headers recipe
+and Kconfig retry still apply. Other components produce an `update-candidate`
+artifact and run the same RPM build script; check that every matrix job passed
+before applying the patch. The pilot opens draft PRs only for `kernel`.
+
+For an ordinary component, add `base/comps/<name>/update.toml`:
+
+```toml
+[upstream]
+repository = "owner/project"
+tag-prefix = "v" # optional; defaults to v
+
+[build]
+binary = "project"
+arches = ["x86_64", "aarch64"]
+
+# Omit this table for a literal Version: field.
+[spec]
+version-macro = "upstream_version"
+```
+
+The MVP supports numeric GitHub tags, a single versioned GitHub tag archive pin
+in the component TOML (`/archive/refs/tags/<tag>.tar.gz`, SHA256 or SHA512),
+and a literal version field or macro in the local spec. An optional `sources`
+manifest must match the existing pin. Major-version updates, generated sources,
+manual release calculations, and nonnumeric tags need maintainer handling.
+Recipes cannot execute scripts.
 
 ## Base promotion gate
 

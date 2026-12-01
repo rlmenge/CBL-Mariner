@@ -1,18 +1,17 @@
 ---
-name: Azure Linux 4.0 Kernel Update
-description: Fork-only smoke test of Azure Linux 4.0 kernel tag updates
-intent: Produce one reviewable Azure Linux 4.0 pull request updating kernel and kernel-headers to the newest eligible upstream rolling-lts/azl4 tag.
+name: Azure Linux 4.0 Package Update
+description: Fork-only pilot for Azure Linux 4.0 local-spec package updates
+intent: Produce an RPM-validated local-spec update candidate; for kernel and kernel-headers, open a reviewable fork draft.
 on:
   workflow_dispatch:
     inputs:
       component:
-        description: Component update recipe name (currently kernel)
+        description: Component with a local spec and an update.toml recipe
         type: string
         required: true
   roles: [admin, maintainer, write]
   reaction: none
   status-comment: false
-  skip-if-match: 'is:pr is:open base:rlmenge/4.0/package-update-recipes "update kernel and headers to" in:title'
 if: github.repository == 'rlmenge/CBL-Mariner' && github.ref == 'refs/heads/rlmenge/4.0/package-update-recipes' && github.event_name == 'workflow_dispatch'
 concurrency:
   group: azl4-package-update-recipes
@@ -41,8 +40,12 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      pull-requests: read
     outputs:
       candidate_tree: ${{ steps.prepare.outputs.candidate_tree }}
+      candidate_title: ${{ steps.prepare.outputs.candidate_title }}
+      candidate_date: ${{ steps.prepare.outputs.candidate_date }}
+      kernel_recipe: ${{ steps.prepare.outputs.kernel_recipe }}
       candidate_artifact: ${{ steps.share.outputs.artifact-id }}
       build_matrix: ${{ steps.prepare.outputs.build_matrix }}
       old_kernel_commit: ${{ steps.prepare.outputs.old_kernel_commit }}
@@ -57,29 +60,34 @@ jobs:
           REQUESTED_COMPONENT: ${{ inputs.component }}
         run: |
           set -euo pipefail
-          case "$REQUESTED_COMPONENT" in
-            kernel) test -f base/comps/kernel/update.toml || {
-              echo 'The kernel update recipe is missing: base/comps/kernel/update.toml.' >&2
-              exit 1
-            } ;;
-            *)
-              echo 'No supported update recipe for that component. Use kernel for the kernel and kernel-headers update.' >&2
-              exit 1
-              ;;
-          esac
+          python3 scripts/ci/components/prepare_local_update.py --check -- "$REQUESTED_COMPONENT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - name: Validate baseline and prepare one candidate
         id: prepare
         env:
+          GH_TOKEN: ${{ github.token }}
           IS_PR: 'false'
+          REQUESTED_COMPONENT: ${{ inputs.component }}
         run: |
           set -euo pipefail
+          if [[ "$REQUESTED_COMPONENT" == kernel ]]; then
+            existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --base "$GITHUB_REF_NAME" \
+              --search '"update kernel and headers to" in:title' --limit 1 --json number --jq '.[0].number // empty')"
+            if [[ -n "$existing" ]]; then
+              echo "Kernel bump PR #$existing is already open."
+              exit 0
+            fi
+            echo 'kernel_recipe=true' >> "$GITHUB_OUTPUT"
+          fi
           docker build --build-arg "UID=$(id -u)" \
             --build-arg "AZLDEV_VERSION=$(cat .azldev-version)" \
             -t localhost/azldev-runner \
             -f .github/workflows/containers/azldev-runner.Dockerfile .github/workflows/containers/
+          if [[ "$REQUESTED_COMPONENT" != kernel ]]; then
+            exec python3 scripts/ci/components/prepare_local_update.py -- "$REQUESTED_COMPONENT"
+          fi
           docker run --rm --cap-add=SYS_ADMIN --security-opt seccomp=unconfined \
             --security-opt apparmor=unconfined -v "$GITHUB_WORKSPACE:/workdir" \
             localhost/azldev-runner bash -euc '
@@ -103,7 +111,7 @@ jobs:
         if: steps.prepare.outputs.candidate_tree != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: kernel-candidate-${{ github.run_attempt }}
+          name: update-candidate-${{ github.run_attempt }}
           path: |
             base/build/work/scratch/kernel.patch
             base/build/work/scratch/kernel-status
@@ -137,7 +145,11 @@ jobs:
           COMPONENT: ${{ matrix.component }}
           BINARY: ${{ matrix.binary }}
           KCONFIG_RETRY: ${{ matrix.kconfig_retry }}
+          KERNEL_RECIPE: ${{ needs.prepare_candidate.outputs.kernel_recipe }}
+          REQUESTED_COMPONENT: ${{ inputs.component }}
           CANDIDATE_TREE: ${{ needs.prepare_candidate.outputs.candidate_tree }}
+          CANDIDATE_TITLE: ${{ needs.prepare_candidate.outputs.candidate_title }}
+          CANDIDATE_DATE: ${{ needs.prepare_candidate.outputs.candidate_date }}
           OLD_KERNEL_COMMIT: ${{ needs.prepare_candidate.outputs.old_kernel_commit }}
           NEW_KERNEL_COMMIT: ${{ needs.prepare_candidate.outputs.new_kernel_commit }}
           GH_TOKEN: ${{ github.token }}
@@ -147,18 +159,26 @@ jobs:
             printf 'Expected native %s runner, got %s\n' "$EXPECTED_ARCH" "$(uname -m)" >&2
             exit 1
           fi
-          case "$COMPONENT" in
-            kernel) build_timeout=280m ;;
-            kernel-headers) build_timeout=25m ;;
-            *) printf 'Unexpected component: %s\n' "$COMPONENT" >&2; exit 1 ;;
-          esac
+          if [[ "$KERNEL_RECIPE" == true ]]; then
+            case "$COMPONENT" in
+              kernel) build_timeout=280m ;;
+              kernel-headers) build_timeout=25m ;;
+              *) printf 'Unexpected kernel component: %s\n' "$COMPONENT" >&2; exit 1 ;;
+            esac
+          else
+            test "$COMPONENT" = "$REQUESTED_COMPONENT"
+            build_timeout=280m
+          fi
           git apply --index base/build/work/scratch/kernel.patch
           if [[ "$(git write-tree)" != "$CANDIDATE_TREE" ]]; then
             echo 'Candidate tree differs from the prepared update' >&2
             exit 1
           fi
+          if [[ -n "$CANDIDATE_DATE" ]]; then
+            export GIT_AUTHOR_DATE="$CANDIDATE_DATE" GIT_COMMITTER_DATE="$CANDIDATE_DATE"
+          fi
           git -c user.name='Azure Linux Automation' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            -c core.hooksPath=/dev/null commit -m 'ci: stage validated kernel update for build'
+            -c core.hooksPath=/dev/null commit -m "${CANDIDATE_TITLE:-ci: stage validated kernel update for build}"
           containers=.github/workflows/containers
           kernel_update=scripts/ci/kernel/update
           docker build --build-arg "UID=$(id -u)" \
@@ -213,8 +233,11 @@ jobs:
               exit "$rc"
             fi
           fi
-          if [[ ! -d base/out/rpms || -z "$(find base/out/rpms -type f \
-            -name "$BINARY-[0-9]*.${EXPECTED_ARCH}.rpm" -print -quit)" ]]; then
+          rpm_match=(-name "$BINARY-[0-9]*.${EXPECTED_ARCH}.rpm")
+          if [[ "$KERNEL_RECIPE" != true ]]; then
+            rpm_match+=(-o -name "$BINARY-[0-9]*.noarch.rpm")
+          fi
+          if [[ ! -d base/out/rpms || -z "$(find base/out/rpms -type f \( "${rpm_match[@]}" \) -print -quit)" ]]; then
             printf 'No %s binary RPM produced for %s\n' "$BINARY" "$EXPECTED_ARCH" >&2
             exit 1
           fi
@@ -223,7 +246,7 @@ jobs:
           echo 'share=true' >> "$GITHUB_OUTPUT"
           printf '%s binary RPM verified for %s. No RPMs uploaded.\n' "$BINARY" "$EXPECTED_ARCH"
       - name: Share RPM outcome and any Kconfig proposal
-        if: ${{ !cancelled() && steps.rpm.outputs.share == 'true' }}
+        if: ${{ !cancelled() && needs.prepare_candidate.outputs.kernel_recipe == 'true' && steps.rpm.outputs.share == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kernel-result-${{ github.run_attempt }}-${{ matrix.component }}-${{ matrix.arch }}
@@ -232,7 +255,7 @@ jobs:
           retention-days: 7
   finalize_candidate:
     needs: [prepare_candidate, build_rpms]
-    if: ${{ !cancelled() && needs.prepare_candidate.result == 'success' && (needs.build_rpms.result == 'success' || needs.build_rpms.result == 'failure') }}
+    if: ${{ !cancelled() && needs.prepare_candidate.outputs.kernel_recipe == 'true' && needs.prepare_candidate.result == 'success' && (needs.build_rpms.result == 'success' || needs.build_rpms.result == 'failure') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

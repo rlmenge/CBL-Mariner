@@ -34,15 +34,19 @@ def prep_log(report: str, footer: str = "RPM build warnings:\n") -> str:
     )
 
 
-@pytest.mark.parametrize("footer", ["", "RPM build warnings:\n"])
+@pytest.mark.parametrize(
+    "footer",
+    ["", "RPM build warnings:\n", "RPM build errors:\n", "RPM build warnings:\n\nRPM build errors:\n"],
+)
 def test_x86_unsupported_symbols(footer: str) -> None:
     """Recognize both the local and hosted log formats."""
     assert diagnose(prep_log(X86_REPORT, footer), "x86_64") == ({"SATA_INIC162X", "LENOVO_WMI_DATA01"}, {})
 
 
-def test_arm_removal_and_rtc_mismatch() -> None:
+@pytest.mark.parametrize("footer", ["RPM build warnings:\n", "RPM build warnings:\nRPM build errors:\n"])
+def test_arm_removal_and_rtc_mismatch(footer: str) -> None:
     """Recognize both diagnostics in the same arm64 failure."""
-    assert diagnose(prep_log(ARM_REPORT), "aarch64") == ({"SATA_INIC162X"}, {"RTC_DRV_EFI": ("y", "m")})
+    assert diagnose(prep_log(ARM_REPORT, footer), "aarch64") == ({"SATA_INIC162X"}, {"RTC_DRV_EFI": ("y", "m")})
 
 
 @pytest.mark.parametrize(
@@ -51,6 +55,7 @@ def test_arm_removal_and_rtc_mismatch() -> None:
         (ARM_REPORT.replace("RTC_DRV_EFI=y", "OTHER=y"), "RPM build warnings:\n"),
         (ARM_REPORT, "Unexpected diagnostic\nRPM build warnings:\n"),
         (ARM_REPORT, "RPM build warnings:\nUnexpected diagnostic\n"),
+        (ARM_REPORT, "RPM build warnings:\nUnexpected diagnostic\nRPM build errors:\n"),
     ],
 )
 def test_other_diagnostics_still_block_retry(report: str, footer: str) -> None:
