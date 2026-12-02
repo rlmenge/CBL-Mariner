@@ -27,6 +27,7 @@
 #
 
 %if 0%{azl}
+%global __requires_exclude ^kernel[(]
 # the naming convetion is azl_<package_name>_version and azl_<package_name>_release
 # the package name will convert hyphens to underscores
 %global target_azl_build_kernel_version %azl_kernel_hwe_version
@@ -69,7 +70,7 @@
 Summary:	 %{_name}-hwe Driver
 Name:		 isert-hwe
 Version:	 26.01
-Release:	 1%{release_suffix}%{?dist}
+Release:	 2%{release_suffix}%{?dist}
 License:	 GPLv2
 Url:		 http://www.mellanox.com
 Group:		 System Environment/Base
@@ -84,6 +85,9 @@ Distribution:    Azure Linux
 BuildRequires:  gcc
 BuildRequires:  make
 BuildRequires:  kernel-hwe-devel = %{target_kernel_version_full}
+%if 0%{?azl}
+BuildRequires:  kernel-rpm-macros >= 205-26
+%endif
 BuildRequires:  binutils
 BuildRequires:  systemd
 BuildRequires:  kmod
@@ -253,6 +257,9 @@ fi # 1 : closed
 %endif
 
 %changelog
+* Tue Dec 01 2026 Rachel Menge <rachelmenge@microsoft.com> - 26.01-2
+- Use the corrected symbol generator and filter exact-kernel symbol requirements.
+
 * Mon May 11 2026 Azure Linux Team <azurelinux@microsoft.com> - 26.01-1_6.18.31.1.1
 - Upgrade to DOCA 3.3.0 (OFED 26.01-1.0.0.0)
 

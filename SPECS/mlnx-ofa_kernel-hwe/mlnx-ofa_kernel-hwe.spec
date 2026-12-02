@@ -27,6 +27,7 @@
 #
 
 %if 0%{azl}
+%global __requires_exclude ^kernel[(]
 
 %global target_azl_build_kernel_version %azl_kernel_hwe_version
 %global target_kernel_release %azl_kernel_hwe_release
@@ -117,7 +118,7 @@
 Summary:	 Infiniband HCA Driver
 Name:		 mlnx-ofa_kernel-hwe
 Version:	 26.01
-Release:	 2%{release_suffix}%{?dist}
+Release:	 3%{release_suffix}%{?dist}
 License:	 GPLv2
 Url:		 http://www.mellanox.com/
 Group:		 System Environment/Base
@@ -143,6 +144,9 @@ Obsoletes: mlnx-en-debuginfo
 Obsoletes: mlnx-en-sources
 
 BuildRequires:  kernel-hwe-devel = %{target_kernel_version_full}
+%if 0%{?azl}
+BuildRequires:  kernel-rpm-macros >= 205-26
+%endif
 BuildRequires:  binutils
 BuildRequires:  kmod
 BuildRequires:  libstdc++-devel
@@ -462,6 +466,9 @@ update-alternatives --remove \
 %{_prefix}/src/ofa_kernel/%{_arch}/[0-9]*
 
 %changelog
+* Tue Dec 01 2026 Rachel Menge <rachelmenge@microsoft.com> - 26.01-3
+- Generate external-module symbol capabilities and filter exact-kernel requirements.
+
 * Fri Jun 27 2026 Jon Slobodzian <joslobo@microsoft.com> - 26.01-2_6.18.31.1.1
 - Bump release to stay entangled with the signed sibling, which dropped
   fwctl.ko (no longer produced by HWE OFED after the DOCA 3.3.0 bump).

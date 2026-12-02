@@ -1,5 +1,6 @@
 
 %global debug_package %{nil}
+%global __requires_exclude ^kernel[(]
 # The default %%__os_install_post macro ends up stripping the signatures off of the kernel module.
 %define __os_install_post %{__os_install_post_leave_signatures} %{nil}
 
@@ -14,7 +15,7 @@
 Name:            %{_name}-signed
 Summary:         %{_name} Kernel Module for the %{KVERSION} kernel
 Version:         4.35.0
-Release:         1%{release_suffix}%{?dist}
+Release:         2%{release_suffix}%{?dist}
 License:         Dual BSD/GPLv2
 Group:           System Environment/Kernel
 
@@ -30,6 +31,8 @@ Source1:        mst_pci.ko
 Source2:        mst_pciconf.ko
 Vendor:         Microsoft Corporation
 Distribution:   Azure Linux
+BuildRequires:   kernel-devel = %{target_kernel_version_full}
+BuildRequires:   kernel-rpm-macros >= 205-26
 ExclusiveArch:  x86_64
 
 # Azure Linux attempts to match the spec file name and the "Name" tag.
@@ -81,6 +84,9 @@ popd
 /lib/modules/%{KVERSION}/updates/
 
 %changelog
+* Tue Dec 01 2026 Rachel Menge <rachelmenge@microsoft.com> - 4.35.0-2
+- Match unsigned dependency generation and require the target kernel symbol table.
+
 * Wed May 13 2026 Azure Linux Team <azurelinux-team@microsoft.com> - 4.35.0-1
 - Bump to match upgrade to DOCA 3.3.0 (mft 4.35.0).
 

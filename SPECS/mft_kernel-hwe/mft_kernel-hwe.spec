@@ -1,4 +1,5 @@
 %if 0%{azl}
+%global __requires_exclude ^kernel[(]
 
 %global target_azl_build_kernel_version %azl_kernel_hwe_version
 %global target_kernel_release %azl_kernel_hwe_release
@@ -35,7 +36,7 @@
 Name:		 mft_kernel-hwe
 Summary:	 %{name} Kernel Module for the %{KVERSION} kernel
 Version:	 4.35.0
-Release:	 1%{release_suffix}%{?dist}
+Release:	 2%{release_suffix}%{?dist}
 License:	 Dual BSD/GPLv2
 Group:		 System Environment/Kernel
 BuildRoot:	 /var/tmp/%{name}-%{version}-build
@@ -49,6 +50,9 @@ Distribution:    Azure Linux
 BuildRequires:  gcc
 BuildRequires:  make
 BuildRequires:  kernel-hwe-devel = %{target_kernel_version_full}
+%if 0%{?azl}
+BuildRequires:  kernel-rpm-macros >= 205-26
+%endif
 BuildRequires:  binutils
 BuildRequires:  systemd
 BuildRequires:  kmod
@@ -213,6 +217,9 @@ find %{buildroot} -type f -name \*.ko -exec %{__strip} -p --strip-debug --discar
 %endif
 
 %changelog
+* Tue Dec 01 2026 Rachel Menge <rachelmenge@microsoft.com> - 4.35.0-2
+- Use the corrected symbol generator and filter exact-kernel symbol requirements.
+
 * Mon May 11 2026 Azure Linux Team - 4.35.0-1_6.18.31.1.1
 - Upgrade to DOCA 3.3.0 (OFED 26.01-1.0.0.0)
 
