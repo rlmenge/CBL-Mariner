@@ -4,7 +4,7 @@ This manual workflow is limited to the `rlmenge/CBL-Mariner` fork. Once the
 pilot branch is published there, run:
 
 ```bash
-gh workflow run code-improvement.lock.yml -R rlmenge/CBL-Mariner \
+gh workflow run kernel-update-pilot.lock.yml -R rlmenge/CBL-Mariner \
   --ref rlmenge/4.0/kernel-update-pilot
 ```
 
@@ -20,5 +20,5 @@ Kconfig changes. The [earlier hosted run](https://github.com/rlmenge/CBL-Mariner
 and [its draft](https://github.com/rlmenge/CBL-Mariner/pull/64) show the expected
 handoff on the experiment branch, not validation of this branch.
 
-Edit [the workflow source](../.github/workflows/code-improvement.md) and run
-`gh aw compile code-improvement` to regenerate the workflow lock.
+Edit [the workflow source](../.github/workflows/kernel-update-pilot.md) and run
+`gh aw compile kernel-update-pilot` to regenerate the workflow lock.
