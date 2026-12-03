@@ -240,7 +240,7 @@ jobs:
           CANDIDATE_TREE: ${{ needs.prepare_candidate.outputs.candidate_tree }}
         run: |
           set -euo pipefail
-          bash scripts/ci/kernel/update/finalize-kernel-retry.sh
+          bash scripts/ci/kernel/update/finalize-kernel-candidate.sh
       - name: Share final candidate
         id: share
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
