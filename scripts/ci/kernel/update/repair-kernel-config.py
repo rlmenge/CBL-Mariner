@@ -32,6 +32,7 @@ UNSET_MISMATCH = re.compile(
     rf"Found # CONFIG_({SYMBOL}) is not set, after generation, had CONFIG_\1 ([ym]) in Source tree"
 )
 MODULE_GATE = re.compile(rf"depends on ({SYMBOL}) \|\| !\1")
+NEW_VALUE = re.compile(rf'CONFIG_({SYMBOL})=([ymn]|-?[0-9]+|0[xX][0-9a-fA-F]+|"(?:[^"\\\r\n]|\\["\\])*")')
 
 
 class Source(NamedTuple):
@@ -61,35 +62,56 @@ def mismatch_values(report: str) -> dict[str, tuple[str, str]]:
     return values
 
 
-def diagnose(log: str, arch: str) -> tuple[set[str], dict[str, tuple[str, str]]]:
-    """Identify native unsupported symbols and tristate mismatches."""
+def generated_values(report: str) -> dict[str, str]:
+    """Parse the exact assignments printed by listnewconfig."""
+    values = {}
+    for line in report.strip("\n").splitlines():
+        match = NEW_VALUE.fullmatch(line)
+        if not match or match[1] in values:
+            raise ValueError("Unrecognized or duplicate Kconfig unset-option diagnostic")
+        values[match[1]] = match[2]
+    if not values:
+        raise ValueError("Missing generated Kconfig settings")
+    return values
+
+
+def diagnose(log: str, arch: str) -> tuple[set[str], dict[str, tuple[str, str]], dict[str, str]]:
+    """Identify native unsupported symbols, mismatches, and generated new options."""
     starts = list(re.finditer(r"(?m)^\+ \./process_configs\.sh -w -n -c [\d.]+\s*$", log))
     if not starts or not (end := PREP_END.search(log, starts[-1].end())):
         raise ValueError("No matching process_configs.sh failure in RPM %prep")
     block = log[starts[-1].end() : end.start()]
     # Hosted RPM can print bare summary headings before the %prep error.
     block = re.sub(r"(?m)^(?:RPM build (?:warnings|errors):[ \t]*\n(?:[ \t]*\n)*)+[ \t]*\Z", "", block)
-    if re.search(r"Found (?:unset|misconfigured) config|Executing\(%build\)", block):
+    if re.search(r"Found misconfigured config|Executing\(%build\)", block):
         raise ValueError("The failure needs a Kconfig policy decision")
     kconfig_arch = "arm64" if arch == "aarch64" else arch
     symbol_block, mismatch_header, mismatch = block.partition(
         f"Error: Mismatches found in configuration files for {kconfig_arch} {arch}\n"
     )
     values = mismatch_values(mismatch) if mismatch_header else {}
+    symbol_block, new_header, new_report = symbol_block.partition(
+        f"Found unset config items in {kconfig_arch} {arch}, please set them to an appropriate value\n"
+    )
+    if "Found unset config" in symbol_block or (new_header and symbol_block and not symbol_block.endswith("\n")):
+        raise ValueError("Unexpected Kconfig unset-option header")
+    generated = generated_values(new_report) if new_header else {}
     if "Mismatches found" in symbol_block:
         raise ValueError("Unexpected Kconfig mismatch header")
     header = re.search(rf"(?m)^Unknown Kconfig symbols in {kconfig_arch} {arch}:$", symbol_block)
+    symbols = set()
     if header is None:
-        if values and "Unsupported " not in symbol_block and "Unknown Kconfig symbols" not in symbol_block:
-            return set(), values
-        raise ValueError("No matching native unsupported-symbol report")
-    matches = [UNSUPPORTED.fullmatch(line) for line in symbol_block[header.end() :].splitlines() if line.strip()]
-    if not matches or any(match is None or match[2] != arch for match in matches):
-        raise ValueError("No unambiguous native unsupported-symbol diagnostics")
-    symbols = {match[1] for match in matches if match is not None}
-    if len(symbols) + len(values) > MAX_SYMBOLS or symbols.intersection(values):
+        if not (values or generated) or "Unsupported " in symbol_block or "Unknown Kconfig symbols" in symbol_block:
+            raise ValueError("No matching native unsupported-symbol report")
+    else:
+        matches = [UNSUPPORTED.fullmatch(line) for line in symbol_block[header.end() :].splitlines() if line.strip()]
+        if not matches or any(match is None or match[2] != arch for match in matches):
+            raise ValueError("No unambiguous native unsupported-symbol diagnostics")
+        symbols = {match[1] for match in matches if match is not None}
+    count = len(symbols) + len(values) + len(generated)
+    if count > MAX_SYMBOLS or count != len(symbols | values.keys() | generated.keys()):
         raise ValueError("Too many or conflicting Kconfig diagnostics for automatic repair")
-    return symbols, values
+    return symbols, values, generated
 
 
 def old_definition_paths(revision: str, symbols: set[str]) -> dict[str, str]:
@@ -225,8 +247,9 @@ def repair_mismatch(text: str, symbol: str, values: tuple[str, str], arch: str, 
 
 def repair(log: Path, config: Path, arch: str, old: str, target: str) -> str:
     """Apply validated changes together and return copyable justifications."""
-    symbols, mismatches = diagnose(log.read_text(errors="replace"), arch)
-    paths = old_definition_paths(old, symbols | mismatches.keys())
+    symbols, mismatches, generated = diagnose(log.read_text(errors="replace"), arch)
+    existing = symbols | mismatches.keys()
+    paths = old_definition_paths(old, existing) if existing else {}
     text = config.read_text()
     notes = []
     for symbol in sorted(symbols):
@@ -255,6 +278,17 @@ def repair(log: Path, config: Path, arch: str, old: str, target: str) -> str:
     for symbol, values in sorted(mismatches.items()):
         text, note = repair_mismatch(text, symbol, values, arch, Source(paths[symbol], old, target))
         notes.append(note)
+    for symbol, value in sorted(generated.items()):
+        if re.search(rf"(?m)^(?:# )?CONFIG_{symbol}(?:=| is not set$)", text):
+            raise ValueError(f"Cannot add generated setting: CONFIG_{symbol} already has a source entry")
+        setting = config_line(symbol, "is not set" if value == "n" else value)
+        if text and not text.endswith("\n"):
+            text += "\n"
+        text += f"{setting}\n"
+        fence = "`" * (1 + max((len(run) for run in re.findall(r"`+", setting)), default=0))
+        notes.append(
+            f"- **Needs maintainer review:** {fence}{setting}{fence} ({arch}): uses the Kconfig-generated value."
+        )
     config.write_text(text)
     return "\n".join(notes) + "\n"
 

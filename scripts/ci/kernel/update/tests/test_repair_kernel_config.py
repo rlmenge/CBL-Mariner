@@ -12,6 +12,7 @@ import pytest
 helper = runpy.run_path(str(Path(__file__).resolve().parents[1] / "repair-kernel-config.py"))
 diagnose = helper["diagnose"]
 repair_mismatch = helper["repair_mismatch"]
+repair = helper["repair"]
 
 X86_REPORT = """\
 Unknown Kconfig symbols in x86_64 x86_64:
@@ -40,13 +41,13 @@ def prep_log(report: str, footer: str = "RPM build warnings:\n") -> str:
 )
 def test_x86_unsupported_symbols(footer: str) -> None:
     """Recognize both the local and hosted log formats."""
-    assert diagnose(prep_log(X86_REPORT, footer), "x86_64") == ({"SATA_INIC162X", "LENOVO_WMI_DATA01"}, {})
+    assert diagnose(prep_log(X86_REPORT, footer), "x86_64") == ({"SATA_INIC162X", "LENOVO_WMI_DATA01"}, {}, {})
 
 
 @pytest.mark.parametrize("footer", ["RPM build warnings:\n", "RPM build warnings:\nRPM build errors:\n"])
 def test_arm_removal_and_rtc_mismatch(footer: str) -> None:
     """Recognize both diagnostics in the same arm64 failure."""
-    assert diagnose(prep_log(ARM_REPORT, footer), "aarch64") == ({"SATA_INIC162X"}, {"RTC_DRV_EFI": ("y", "m")})
+    assert diagnose(prep_log(ARM_REPORT, footer), "aarch64") == ({"SATA_INIC162X"}, {"RTC_DRV_EFI": ("y", "m")}, {})
 
 
 @pytest.mark.parametrize(
@@ -76,7 +77,73 @@ def test_new_symbols_and_multiple_mismatches() -> None:
     assert diagnose(prep_log(report), "x86_64") == (
         set(),
         {"EXAMPLE": ("y", "m"), "OTHER": ("m", "y"), "DISABLED": ("y", "is not set"), "ENABLED": ("is not set", "y")},
+        {},
     )
+
+
+def unset_report(target: str, settings: str) -> str:
+    """Reproduce the listnewconfig block emitted by process_configs.sh."""
+    return f"Found unset config items in {target}, please set them to an appropriate value\n{settings}\n"
+
+
+@pytest.mark.parametrize(
+    ("arch", "target", "settings", "expected"),
+    [
+        ("x86_64", "x86_64 x86_64", "CONFIG_NVME_TARGET_AUTH_DEBUG=n", "# CONFIG_NVME_TARGET_AUTH_DEBUG is not set\n"),
+        (
+            "aarch64",
+            "arm64 aarch64",
+            "CONFIG_ARM64_ERRATUM_2738461=y\nCONFIG_NVME_TARGET_AUTH_DEBUG=n",
+            "CONFIG_ARM64_ERRATUM_2738461=y\n# CONFIG_NVME_TARGET_AUTH_DEBUG is not set\n",
+        ),
+    ],
+)
+def test_repair_unset_options(tmp_path: Path, arch: str, target: str, settings: str, expected: str) -> None:
+    """Use the observed values from both failed jobs without querying old symbol history."""
+    log, config = tmp_path / "build.log", tmp_path / "kernel.config"
+    log.write_text(prep_log(unset_report(target, settings)))
+    config.write_text("# existing\n")
+    notes = repair(log, config, arch, "unused", "unused")
+    assert config.read_text() == "# existing\n" + expected
+    for setting in expected.splitlines():
+        assert f"**Needs maintainer review:** `{setting}` ({arch})" in notes
+
+
+def test_unset_options_between_existing_reports() -> None:
+    """Recognize unset options alongside removals and mismatches in producer order."""
+    before, after = ARM_REPORT.split("Error: ", 1)
+    report = before + unset_report("arm64 aarch64", 'CONFIG_EXAMPLE="text"\nCONFIG_OTHER=0x1f') + "Error: " + after
+    assert diagnose(prep_log(report), "aarch64") == (
+        {"SATA_INIC162X"},
+        {"RTC_DRV_EFI": ("y", "m")},
+        {"EXAMPLE": '"text"', "OTHER": "0x1f"},
+    )
+
+
+@pytest.mark.parametrize("target", ["arm64 aarch64", "prefix x86_64 x86_64"])
+def test_refuses_unexpected_unset_header(target: str) -> None:
+    """Accept only the exact standalone header for the native architecture."""
+    report = unset_report(target, "CONFIG_EXAMPLE=y")
+    with pytest.raises(ValueError, match="Unexpected Kconfig unset-option header"):
+        diagnose(prep_log(report), "x86_64")
+
+
+@pytest.mark.parametrize(
+    ("settings", "existing"),
+    [
+        ("CONFIG_EXAMPLE=q", ""),
+        ("CONFIG_EXAMPLE=y\nCONFIG_EXAMPLE=m", ""),
+        ("CONFIG_EXAMPLE=y", "# CONFIG_EXAMPLE is not set\n"),
+    ],
+)
+def test_refuses_ambiguous_unset_options(tmp_path: Path, settings: str, existing: str) -> None:
+    """Leave the source config unchanged when a proposal is malformed or conflicts."""
+    log, config = tmp_path / "build.log", tmp_path / "kernel.config"
+    log.write_text(prep_log(unset_report("x86_64 x86_64", settings)))
+    config.write_text(existing)
+    with pytest.raises(ValueError, match=r"unset-option diagnostic|already has a source entry"):
+        repair(log, config, "x86_64", "unused", "unused")
+    assert config.read_text() == existing
 
 
 @pytest.mark.parametrize("verify_commit", [True, False])
