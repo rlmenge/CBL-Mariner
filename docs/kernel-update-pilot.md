@@ -10,8 +10,9 @@ gh workflow run kernel-update-pilot.lock.yml -R rlmenge/CBL-Mariner \
 If a newer eligible tag exists, the workflow prepares one paired update and
 builds `kernel` and `kernel-headers` on native x86_64 and Arm64 with the same
 [build script](../scripts/ci/components/build-component.sh). A recognized
-kernel config failure can trigger one retry per architecture. The workflow can
-open a draft against the fork replay branch; it never publishes RPMs or
+kernel config failure can trigger one retry per architecture. For unset options,
+the retry uses Kconfig's generated values as proposals for maintainer review.
+The workflow can open a draft against the fork replay branch; it never publishes RPMs or
 boot-tests them. Each build checks the RPM header for the expected name,
 version, and architecture. Before opening a draft, the publisher checks that
 the outgoing patch and any Git bundle reproduce the finalized candidate tree.

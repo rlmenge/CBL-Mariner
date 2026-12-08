@@ -340,6 +340,7 @@ failures during kernel `%prep`. Kernel headers never retry. Verify upstream
 renames and disabled-symbol removals.
 For new tristate mismatches, prefer preserving the requested mode if a
 verified new dependency explains the change; otherwise try the generated value.
+For options missing from the source config, try the values reported by Kconfig.
 Treat these choices as proposals requiring maintainer review even when they build.
 Do not retry outside recognized Kconfig diagnostics.
 
@@ -371,7 +372,7 @@ do not open another one.
    a failed retry passed. If the status says **Blocked**, put that notice at
    the top of the draft. Keep every **Needs maintainer review** flag. Note that
    boot tests were not run. If `kernel-status` contains **Kconfig changes**,
-   copy its bullets and full commit URLs into the PR description, one per
+   copy its bullets and any full commit URLs into the PR description, one per
    symbol and architecture, preserving each architecture's rebuild result.
    Do not add a general upstream review section
    or post separate comments. Omit **Kconfig changes** when there are none.
