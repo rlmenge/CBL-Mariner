@@ -1,16 +1,17 @@
 # Azure Linux 4.0 kernel update pilot
 
-Once the pilot is merged and approved for use on Azure Linux `4.0`, run:
+To exercise the verification checks on the fork, run:
 
 ```bash
-gh workflow run kernel-update-pilot.lock.yml -R microsoft/azurelinux --ref 4.0
+gh workflow run kernel-update-pilot.lock.yml -R rlmenge/CBL-Mariner \
+  --ref rlmenge/4.0/kernel-update-verification-replay
 ```
 
 If a newer eligible tag exists, the workflow prepares one paired update and
 builds `kernel` and `kernel-headers` on native x86_64 and Arm64 with the same
 [build script](../scripts/ci/components/build-component.sh). A recognized
 kernel config failure can trigger one retry per architecture. The workflow can
-open a draft against `4.0`; it never publishes RPMs or
+open a draft against the fork replay branch; it never publishes RPMs or
 boot-tests them. Each build checks the RPM header for the expected name,
 version, and architecture. Before opening a draft, the publisher checks that
 the outgoing patch and any Git bundle reproduce the finalized candidate tree.
